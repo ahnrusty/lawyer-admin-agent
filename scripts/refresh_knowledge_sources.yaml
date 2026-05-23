@@ -1,0 +1,25 @@
+# Source URLs for the offline knowledge-refresh utility.
+# Each entry maps a logical name to a public source URL.
+# Run: python scripts/refresh_knowledge.py
+sources:
+  - name: sg_limitation_act_1959
+    url: https://sso.agc.gov.sg/Act/LA1959?ProvIds=pr6-
+    target: src/lawyer_admin/knowledge/statutes/sg_limitation_act_1959.md
+  - name: ew_limitation_act_1980
+    url: https://www.legislation.gov.uk/ukpga/1980/58
+    target: src/lawyer_admin/knowledge/statutes/ew_limitation_act_1980.md
+  - name: sg_misrepresentation_act
+    url: https://sso.agc.gov.sg/Act/MA1967
+    target: src/lawyer_admin/knowledge/statutes/sg_misrepresentation_act.md
+  - name: sg_unfair_contract_terms_act
+    url: https://sso.agc.gov.sg/Act/UCTA1977
+    target: src/lawyer_admin/knowledge/statutes/sg_unfair_contract_terms_act.md
+  - name: sg_employment_act
+    url: https://sso.agc.gov.sg/Act/EmA1968
+    target: src/lawyer_admin/knowledge/statutes/sg_employment_act.md
+  - name: sg_companies_act_1967
+    url: https://sso.agc.gov.sg/Act/CoA1967
+    target: src/lawyer_admin/knowledge/statutes/sg_companies_act_1967.md
+  - name: sg_evidence_act
+    url: https://sso.agc.gov.sg/Act/EA1893
+    target: src/lawyer_admin/knowledge/statutes/sg_evidence_act.md
