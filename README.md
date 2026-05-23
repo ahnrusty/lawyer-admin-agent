@@ -40,6 +40,12 @@ Skeptics often claim AI cannot do legal paperwork. The evidence says otherwise (
 
 The honest counterargument is *not* "this cannot be done." It is "do it carefully, ground it in real authorities, validate deterministically where possible, and keep humans in the loop." That is exactly what this MVP is built to demonstrate.
 
+## Related projects
+
+This repo sits alongside a growing open-source legal AI ecosystem. Notable references include [Paparusi/legal-ai-agent](https://github.com/Paparusi/legal-ai-agent) for legal research, contract review, and drafting; [Teeeeen/legal_rag](https://github.com/Teeeeen/legal_rag) for local-first legal RAG; [TheAtticusProject/cuad](https://github.com/TheAtticusProject/cuad) for contract-review benchmarking; [HazyResearch/legalbench](https://github.com/HazyResearch/legalbench) and [zeroentropy-ai/legalbenchrag](https://github.com/zeroentropy-ai/legalbenchrag) for legal evaluation; [coastalcph/lex-glue](https://github.com/coastalcph/lex-glue) for legal NLP tasks; and [openlegaldata/oldp](https://github.com/openlegaldata/oldp) for structured legal-data access.
+
+See [`docs/COMPETITIVE_LANDSCAPE.md`](docs/COMPETITIVE_LANDSCAPE.md) for the narrower 20-project scan and differentiation notes.
+
 ## 60-second quickstart
 
 ```bash
@@ -59,7 +65,7 @@ bash scripts/demo.sh            # opens Streamlit at http://localhost:8501
 
 ## Self-contained architecture
 
-```
+```text
 User
  │
  ▼
