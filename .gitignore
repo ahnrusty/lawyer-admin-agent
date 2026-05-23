@@ -71,3 +71,8 @@ pip-delete-this-directory.txt
 *.log
 *.ics.tmp
 .cache/
+
+# Chroma persistent index (rebuilt at startup)
+src/lawyer_admin/knowledge/.chroma/
+src/lawyer_admin/knowledge/.refresh-cache/
+src/lawyer_admin/knowledge/.embeddings.parquet
