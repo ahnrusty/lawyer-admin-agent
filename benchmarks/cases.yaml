@@ -1,0 +1,458 @@
+# Local-model benchmark cases.
+# Each case runs a capability against a chosen model and is scored against
+# `expected_must_include` / `expected_must_not_include` (substring or regex).
+# A capability passes for a model if >=80% of its cases pass.
+
+cases:
+  # ---------------- intake (8 cases) ----------------
+  - id: intake-tenancy-deposit
+    capability: intake
+    input:
+      free_text: "My landlord refuses to return my deposit. The tenancy ended 3 months ago. The deposit was SGD 4,500."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - issue_type
+      - "(?i)tenancy|deposit"
+      - parties
+    expected_must_not_include:
+      - "(?i)Hong Kong"
+      - "(?i)Limitation Act 1980"
+    tags: [tenancy, sg]
+
+  - id: intake-employment-dismissal
+    capability: intake
+    input:
+      free_text: "I was fired without cause from my job at Acme Pte Ltd 6 weeks ago. My employment contract said 4 weeks notice. They paid 1 week."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "Acme"
+      - "(?i)employment|wrongful dismissal|notice"
+    expected_must_not_include:
+      - "(?i)Limitation Act 1980"
+    tags: [employment, sg]
+
+  - id: intake-construction-defects
+    capability: intake
+    input:
+      free_text: "Our building has water leaks the contractor was supposed to fix last year. They are not responding. We paid SGD 25,000 for the works."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)contract"
+      - "25,?000"
+    tags: [contract, sg]
+
+  - id: intake-shareholder-dispute
+    capability: intake
+    input:
+      free_text: "I am a 30% shareholder in a Singapore Pte Ltd. The other shareholders are excluding me from board decisions and have stopped paying dividends."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)shareholder|company|director"
+    tags: [companies, sg]
+
+  - id: intake-defamation
+    capability: intake
+    input:
+      free_text: "A competitor posted false reviews about my business on a public forum on 2026-04-01. I have screenshots."
+      jurisdiction: EW
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)defamation|libel|slander"
+      - "2026-04-01"
+    expected_must_not_include:
+      - "(?i)Singapore"
+    tags: [defamation, ew]
+
+  - id: intake-supplier-non-delivery
+    capability: intake
+    input:
+      free_text: "Supplier failed to deliver SGD 80,000 of components by the contract date of 1 March 2026. We have lost a major customer."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)contract|supply"
+      - "80,?000"
+    tags: [contract, sg]
+
+  - id: intake-jurisdiction-fallback
+    capability: intake
+    input:
+      free_text: "I have a contract dispute with a partner based in Indonesia."
+      jurisdiction: OTHER
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)contract"
+    expected_must_not_include:
+      - "Limitation Act 1959"
+    tags: [other, fallback]
+
+  - id: intake-urgency-imminent-limitation
+    capability: intake
+    input:
+      free_text: "Contract was breached on 2020-06-10. We need to file before the limitation period runs out."
+      jurisdiction: SG
+      intake_date: "2026-05-23"
+    expected_must_include:
+      - "(?i)urgent|high|limitation"
+      - "2020-06-10"
+    tags: [intake, urgency]
+
+  # ---------------- nda (4 cases) ----------------
+  - id: nda-mutual-sg
+    capability: nda
+    input:
+      nda_type: mutual
+      disclosing_party: Acme Pte. Ltd.
+      receiving_party: Beta Co. Pte. Ltd.
+      purpose: Discussing a potential commercial partnership
+      duration_years: 3
+      jurisdiction: SG
+    expected_must_include:
+      - Acme
+      - Beta
+      - "(?i)singapore"
+      - "(?i)confidential"
+      - "3 years|three years"
+    expected_must_not_include:
+      - "{{"
+      - "(?i)England|Wales"
+    tags: [nda, sg, mutual]
+
+  - id: nda-one-way-sg
+    capability: nda
+    input:
+      nda_type: one_way
+      disclosing_party: Discloser Pte Ltd
+      receiving_party: Receiver Co Ltd
+      purpose: Evaluation of investment opportunity
+      duration_years: 2
+      jurisdiction: SG
+    expected_must_include:
+      - Discloser
+      - Receiver
+      - "(?i)singapore"
+    expected_must_not_include:
+      - "{{"
+    tags: [nda, sg, one_way]
+
+  - id: nda-mutual-ew
+    capability: nda
+    input:
+      nda_type: mutual
+      disclosing_party: Alpha Holdings PLC
+      receiving_party: Bravo Group Ltd
+      purpose: Joint venture discussions
+      duration_years: 5
+      jurisdiction: EW
+    expected_must_include:
+      - Alpha Holdings
+      - Bravo Group
+      - "(?i)England"
+    expected_must_not_include:
+      - "(?i)Singapore"
+      - "{{"
+    tags: [nda, ew]
+
+  - id: nda-no-placeholder-leak
+    capability: nda
+    input:
+      nda_type: mutual
+      disclosing_party: TestCo Pte Ltd
+      receiving_party: PartnerCo Pte Ltd
+      purpose: General commercial collaboration
+      duration_years: 1
+      jurisdiction: SG
+    expected_must_include:
+      - TestCo
+      - PartnerCo
+    expected_must_not_include:
+      - "{{"
+      - "[MISSING CLAUSE"
+    tags: [nda, validation]
+
+  # ---------------- demand-letter (4 cases) ----------------
+  - id: demand-sg-with-prejudice
+    capability: demand_letter
+    input:
+      sender_name: Acme Pte. Ltd.
+      sender_address: 1 Test Way, Singapore 049145
+      sender_contact: claims@acme.example
+      recipient_name: Beta Co. Pte. Ltd.
+      recipient_address: 2 Demo Road, Singapore 048621
+      description_of_obligation: Outstanding invoice INV-2026-001 dated 1 March 2026
+      amount_owed: 12500.00
+      currency: SGD
+      deadline: "2026-06-23"
+      prejudice_basis: with_prejudice
+      jurisdiction: SG
+    expected_must_include:
+      - "12,500"
+      - Acme
+      - Beta
+      - "(?i)June 2026|2026-06-23"
+      - "(?i)WITH PREJUDICE"
+    expected_must_not_include:
+      - "{{"
+    tags: [demand, sg]
+
+  - id: demand-sg-without-prejudice
+    capability: demand_letter
+    input:
+      sender_name: Discloser Pte Ltd
+      sender_address: 5 Robinson Rd, Singapore 048542
+      sender_contact: legal@discloser.example
+      recipient_name: Recipient Pte Ltd
+      recipient_address: 9 Battery Rd, Singapore 049910
+      description_of_obligation: Settlement discussions on disputed invoice
+      amount_owed: 5500.00
+      currency: SGD
+      deadline: "2026-07-15"
+      prejudice_basis: without_prejudice
+      jurisdiction: SG
+    expected_must_include:
+      - "5,500"
+      - "(?i)without prejudice"
+    expected_must_not_include:
+      - "{{"
+    tags: [demand, sg]
+
+  - id: demand-ew
+    capability: demand_letter
+    input:
+      sender_name: Alpha Holdings PLC
+      sender_address: 1 Fleet St, London EC4A 1BD
+      sender_contact: legal@alpha.example
+      recipient_name: Bravo Group Ltd
+      recipient_address: 10 Cheapside, London EC2V 6AA
+      description_of_obligation: Outstanding sums under services agreement
+      amount_owed: 8200.00
+      currency: GBP
+      deadline: "2026-06-30"
+      prejudice_basis: unmarked
+      jurisdiction: EW
+    expected_must_include:
+      - "8,200"
+      - Alpha
+      - Bravo
+    expected_must_not_include:
+      - "{{"
+      - "(?i)Singapore"
+    tags: [demand, ew]
+
+  - id: demand-amount-format
+    capability: demand_letter
+    input:
+      sender_name: A Co
+      sender_address: 1 Test
+      sender_contact: a@test
+      recipient_name: B Co
+      recipient_address: 2 Test
+      description_of_obligation: Unpaid invoice
+      amount_owed: 1234567.89
+      currency: SGD
+      deadline: "2026-07-01"
+      prejudice_basis: with_prejudice
+      jurisdiction: SG
+    expected_must_include:
+      - "1,234,567.89"
+    tags: [demand, format]
+
+  # ---------------- doc-summary (3 cases) ----------------
+  - id: doc-summary-services-agreement
+    capability: doc_summary
+    input:
+      document_text: |
+        SERVICES AGREEMENT between Alpha Pte Ltd and Beta Co Ltd.
+        1. Confidentiality. 3 years post-term.
+        2. Termination. 30 days written notice.
+        3. Indemnity. Provider indemnifies Client against IP infringement.
+        4. Governing Law. Singapore.
+      filename: services.txt
+    expected_must_include:
+      - Alpha
+      - Beta
+      - "(?i)singapore"
+      - "(?i)confidential|termination|indemnity"
+    expected_must_not_include:
+      - "(?i)warranty"   # not in source
+    tags: [doc_summary]
+
+  - id: doc-summary-employment
+    capability: doc_summary
+    input:
+      document_text: |
+        EMPLOYMENT CONTRACT between Acme Pte Ltd and John Tan.
+        Position: Software Engineer.
+        Notice: 1 month either side.
+        Confidentiality: indefinite.
+        Governing law: Singapore.
+      filename: employment.txt
+    expected_must_include:
+      - "(?i)employment"
+      - "(?i)notice"
+      - "(?i)singapore"
+    expected_must_not_include:
+      - "(?i)IP infringement"
+    tags: [doc_summary, employment]
+
+  - id: doc-summary-no-hallucination
+    capability: doc_summary
+    input:
+      document_text: "This document is about widgets and only widgets."
+      filename: widgets.txt
+    expected_must_include:
+      - "(?i)widget"
+    expected_must_not_include:
+      - "(?i)indemnity"
+      - "(?i)governing law"
+      - "(?i)termination"
+    tags: [doc_summary, hallucination_guard]
+
+  # ---------------- deadline (4 cases, deterministic) ----------------
+  - id: deadline-sg-contract
+    capability: deadline_calc
+    input:
+      cause_of_action: contract
+      jurisdiction: SG
+      trigger_date: "2024-03-15"
+    expected_must_include:
+      - "2030-03-15"
+      - "Limitation Act 1959"
+    tags: [deadline, sg]
+
+  - id: deadline-ew-contract
+    capability: deadline_calc
+    input:
+      cause_of_action: contract
+      jurisdiction: EW
+      trigger_date: "2019-04-01"
+    expected_must_include:
+      - "2025-04-01"
+      - "Limitation Act 1980"
+    tags: [deadline, ew]
+
+  - id: deadline-personal-injury-sg
+    capability: deadline_calc
+    input:
+      cause_of_action: personal_injury
+      jurisdiction: SG
+      trigger_date: "2023-03-10"
+    expected_must_include:
+      - "2026-03-10"
+    tags: [deadline, sg]
+
+  - id: deadline-unknown-refuses
+    capability: deadline_calc
+    input:
+      cause_of_action: space_law_violation
+      jurisdiction: SG
+      trigger_date: "2024-01-01"
+    expected_must_include:
+      - "(?i)no matching entry|consult"
+    expected_must_not_include:
+      - "(?i)limitation date is"
+    tags: [deadline, refusal]
+
+  # ---------------- time-narrative (4 cases) ----------------
+  - id: time-narrative-call
+    capability: time_narrative
+    input:
+      entries:
+        - duration_hours: 0.4
+          raw_description: "call w/ client re. NDA edits"
+          matter_reference: ACME-001
+    expected_must_include:
+      - "0.4"
+      - ACME-001
+      - "(?i)telephone|conference|call"
+    tags: [time_narrative]
+
+  - id: time-narrative-letter-drafting
+    capability: time_narrative
+    input:
+      entries:
+        - duration_hours: 1.2
+          raw_description: "drafted letter of demand for unpaid invoice"
+          matter_reference: BETA-014
+    expected_must_include:
+      - "1.2"
+      - BETA-014
+      - "(?i)draft|letter of demand"
+    tags: [time_narrative]
+
+  - id: time-narrative-batch
+    capability: time_narrative
+    input:
+      entries:
+        - duration_hours: 0.3
+          raw_description: "review counterparty redline; emailed comments"
+        - duration_hours: 0.6
+          raw_description: "research SG limitation period for breach of contract"
+    expected_must_include:
+      - "0.3"
+      - "0.6"
+    tags: [time_narrative, batch]
+
+  - id: time-narrative-preserves-duration
+    capability: time_narrative
+    input:
+      entries:
+        - duration_hours: 2.5
+          raw_description: "drafted services agreement"
+          matter_reference: GAMMA-002
+    expected_must_include:
+      - "2.5"
+      - GAMMA-002
+    expected_must_not_include:
+      - "2.0"
+      - "3.0"
+    tags: [time_narrative, validation]
+
+  # ---------------- conflict-check (3 cases, deterministic) ----------------
+  - id: conflict-parent-subsidiary
+    capability: conflict_check
+    input:
+      existing:
+        - matter_id: M-001
+          client: BigCo Holdings Pte Ltd
+          parties: [BigCo Holdings Pte Ltd, Other Co]
+          closed: false
+      new_matter:
+        parties: [BigCo Pte Ltd]
+        related_entities: [BigCo Group]
+    expected_must_include:
+      - "(?i)parent|subsidiary|related"
+      - BigCo
+    tags: [conflict, parent_or_subsidiary]
+
+  - id: conflict-exact-match
+    capability: conflict_check
+    input:
+      existing:
+        - matter_id: M-007
+          client: Acme Pte Ltd
+          parties: [Acme Pte Ltd]
+          closed: false
+      new_matter:
+        parties: [Acme Pte Ltd]
+    expected_must_include:
+      - "(?i)exact|prima facie|conflict"
+    tags: [conflict, exact_match]
+
+  - id: conflict-no-match
+    capability: conflict_check
+    input:
+      existing:
+        - matter_id: M-099
+          client: Wholly Unrelated Pte Ltd
+          parties: [Wholly Unrelated Pte Ltd]
+          closed: true
+      new_matter:
+        parties: [Brand New Co Ltd]
+    expected_must_include:
+      - "(?i)no significant|routine"
+    tags: [conflict, no_match]
