@@ -1,32 +1,49 @@
 """Shared helpers for capability runners.
 
-All capabilities follow the same pattern:
-1. Build a query from the input parameters.
-2. Retrieve top-k snippets, optionally with metadata filter.
-3. Render a system prompt that includes the retrieved snippets.
-4. Call the LLM and parse JSON.
-5. Coerce JSON into the pydantic output model.
-6. Run the validator. If errors, retry once with the issues appended to the prompt.
-7. Wrap everything in a CapabilityResult.
+V2 (skills + structured output):
+
+    skill = "nda"
+    out, issues, retried, prompt_meta = run_skill(
+        skill_name="nda",
+        structured_input={...},
+        retrieved_snippets=[Snippet(...), ...],
+        output_class=NDAOutput,
+        validator=validate_nda_partial,
+        llm=llm,
+    )
+
+The runner:
+  1. Assembles the prompt via the skills loader (RULES + SKILL + RETRIEVED + INPUT + SCHEMA).
+  2. Calls `llm.complete_structured()` so the response is guaranteed-valid JSON.
+  3. Coerces into the supplied Pydantic model.
+  4. Runs the supplied validator. On error, retries once with the issues appended.
+  5. Returns the parsed model + issues + retry flag + prompt-token estimate.
 """
 
 from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Any, TypeVar
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 
 from ..llm import LLMClient
 from ..models import CapabilityResult, GroundingSnippet, ValidationIssue
+from ..observability import TokenBreakdown
 from ..retrieval import Snippet, get_retriever
+from ..skills import assemble_prompt, estimate_tokens
 
 T = TypeVar("T", bound=BaseModel)
 
 
+# ---------------------------------------------------------------------------
+# Grounding helpers
+# ---------------------------------------------------------------------------
+
+
 def render_grounding(snippets: list[Snippet]) -> str:
-    """Render retrieved snippets into the prompt as a transparent context block."""
     if not snippets:
         return "No grounded context retrieved."
     parts = []
@@ -50,65 +67,94 @@ def to_grounding_snippets(snippets: list[Snippet]) -> list[GroundingSnippet]:
     ]
 
 
-def llm_json_to_model(
-    llm: LLMClient,
-    prompt: str,
+def retrieve_for(
+    query: str, top_k: int = 5, filter: dict[str, Any] | None = None
+) -> list[Snippet]:
+    return get_retriever().retrieve(query, top_k=top_k, filter=filter)
+
+
+# ---------------------------------------------------------------------------
+# Skill-based runner
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class PromptMeta:
+    skill_name: str
+    estimated_tokens: int
+    breakdown: TokenBreakdown
+
+
+def _build_prompt_meta(
+    skill_name: str,
     system: str,
-    schema_class: type[T],
+    user: str,
+    retrieved_text: str,
+    input_json: str,
+    schema_text: str,
+) -> PromptMeta:
+    rules_tokens = estimate_tokens("# RULES")
+    breakdown = TokenBreakdown(
+        rules=estimate_tokens(system) - estimate_tokens(skill_name) - rules_tokens,
+        skill=estimate_tokens(skill_name),
+        retrieved=estimate_tokens(retrieved_text),
+        input=estimate_tokens(input_json),
+        schema=estimate_tokens(schema_text),
+        system_total=estimate_tokens(system),
+        user_total=estimate_tokens(user),
+        grand_total=estimate_tokens(system) + estimate_tokens(user),
+    )
+    return PromptMeta(
+        skill_name=skill_name,
+        estimated_tokens=breakdown.grand_total,
+        breakdown=breakdown,
+    )
+
+
+def run_skill(
     *,
-    max_tokens: int = 2048,
-) -> T:
-    """Ask the LLM for JSON that fits `schema_class`. Coerce or raise."""
-    schema_hint = json.dumps(schema_class.model_json_schema(), indent=2)
-    raw = llm.complete_json(prompt, schema_hint, system=system, max_tokens=max_tokens)
-    return schema_class.model_validate(raw)
-
-
-def run_with_retry(
-    llm: LLMClient,
-    prompt: str,
-    system: str,
-    schema_class: type[T],
+    skill_name: str,
+    structured_input: dict[str, Any],
+    retrieved_snippets: list[Snippet],
+    output_class: type[T],
     validator: Callable[[T], list[ValidationIssue]],
-    *,
+    llm: LLMClient,
     max_tokens: int = 2048,
-) -> tuple[T, list[ValidationIssue], bool]:
-    """Run the LLM, validate, and retry once on errors."""
-    try:
-        out = llm_json_to_model(
-            llm, prompt, system, schema_class, max_tokens=max_tokens
-        )
-    except ValidationError as exc:
-        # If even Pydantic coercion failed, retry once with the error.
-        retry_prompt = (
-            prompt
-            + "\n\n[VALIDATION FAILED ON FIRST ATTEMPT — schema mismatch]\n"
-            + str(exc)
-            + "\n\nReturn corrected JSON."
-        )
-        out = llm_json_to_model(
-            llm, retry_prompt, system, schema_class, max_tokens=max_tokens
-        )
-        issues = validator(out)
-        return out, issues, True
+) -> tuple[T, list[ValidationIssue], bool, PromptMeta]:
+    """Skills + structured output runner."""
+    retrieved_text = render_grounding(retrieved_snippets)
+    schema = output_class.model_json_schema()
+    schema_text = json.dumps(schema, indent=2)
+    prompt = assemble_prompt(
+        skill_name,
+        structured_input,
+        retrieved_context=retrieved_text,
+        output_schema_hint=schema_text,
+    )
+    input_json = json.dumps(structured_input, indent=2, default=str)
+    meta = _build_prompt_meta(
+        skill_name, prompt.system, prompt.user, retrieved_text, input_json, schema_text
+    )
+
+    out = llm.complete_structured(
+        prompt.user, output_class, system=prompt.system, max_tokens=max_tokens
+    )
     issues = validator(out)
     errors = [i for i in issues if i.severity == "error"]
     if not errors:
-        return out, issues, False
-    retry_prompt = (
-        prompt
-        + "\n\n[YOUR FIRST OUTPUT FAILED VALIDATION]\nFix these specific issues and return corrected JSON:\n"
+        return out, issues, False, meta
+
+    # One retry with the specific errors appended.
+    retry_user = (
+        prompt.user
+        + "\n\n# RETRY\nYour first attempt failed validation. Fix these issues and return corrected JSON:\n"
         + "\n".join(f"- {i.code}: {i.message}" for i in errors)
     )
-    try:
-        out2 = llm_json_to_model(
-            llm, retry_prompt, system, schema_class, max_tokens=max_tokens
-        )
-        issues2 = validator(out2)
-        return out2, issues2, True
-    except ValidationError:
-        # Surface original failure as a warning rather than crash.
-        return out, issues, True
+    out2 = llm.complete_structured(
+        retry_user, output_class, system=prompt.system, max_tokens=max_tokens
+    )
+    issues2 = validator(out2)
+    return out2, issues2, True, meta
 
 
 def wrap_result(
@@ -127,9 +173,3 @@ def wrap_result(
         rendered_markdown=rendered_markdown,
         retried_once=retried_once,
     )
-
-
-def retrieve_for(
-    query: str, top_k: int = 5, filter: dict[str, Any] | None = None
-) -> list[Snippet]:
-    return get_retriever().retrieve(query, top_k=top_k, filter=filter)

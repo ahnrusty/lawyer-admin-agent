@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
 import yaml
 from ics import Calendar, Event  # type: ignore[import-untyped]
+from pydantic import BaseModel
 
 from ..config import KNOWLEDGE_DIR
 from ..llm import LLMClient, LLMError
@@ -24,12 +26,16 @@ from ..models import (
     Jurisdiction,
     ReviewMilestone,
 )
-from ..prompts import load_prompt
 from ..retrieval import get_retriever
+from ..skills import assemble_prompt
 from ..validation import validate_deadline_output
 from ._common import render_grounding, wrap_result
 
 _LIMITATION_FILE = KNOWLEDGE_DIR / "limitation_periods.yaml"
+
+
+class _NotesOnly(BaseModel):
+    notes: str
 
 
 def _load_table() -> dict[str, Any]:
@@ -39,7 +45,7 @@ def _load_table() -> dict[str, Any]:
 def _add_years(d: date, n: int) -> date:
     try:
         return d.replace(year=d.year + n)
-    except ValueError:  # 29 Feb edge case
+    except ValueError:  # 29 Feb edge
         return d.replace(year=d.year + n, day=28) + timedelta(days=1)
 
 
@@ -75,13 +81,13 @@ def _build_ics(
     milestones: list[ReviewMilestone],
 ) -> str:
     cal = Calendar()
-    main_event = Event(
+    main = Event(
         name=f"Limitation date: {cause}",
         begin=datetime.combine(limitation, time(9, 0)),
         end=datetime.combine(limitation, time(10, 0)),
         description=f"Limitation date for {cause} ({statutory_reference}). DO NOT MISS.",
     )
-    cal.events.add(main_event)
+    cal.events.add(main)
     for m in milestones:
         d = date.fromisoformat(m.iso_date)
         ev = Event(
@@ -109,9 +115,7 @@ def run(
     review_offsets: list[int] = list(table.get("review_offsets_days", [60, 30, 14, 7]))
 
     row = lookup(inp.jurisdiction, inp.cause_of_action)
-
     if row is None:
-        # Either unknown jurisdiction or unknown cause of action — refuse to compute.
         return _refusal_result(inp, review_offsets)
 
     years = row.get("years")
@@ -141,7 +145,7 @@ def run(
 
     notes = _build_default_notes(inp, row, limitation_date)
     if use_llm_notes and llm is not None:
-        with contextlib.suppress(LLMError):
+        with contextlib.suppress(LLMError, Exception):
             notes = _llm_notes(llm, inp, row, limitation_date, snippets) or notes
 
     out = DeadlineOutput(
@@ -231,26 +235,26 @@ def _llm_notes(
     limitation_date: date | None,
     snippets: list[Any],
 ) -> str | None:
-    system = load_prompt("deadline_calc")
-    grounding = render_grounding(snippets)
-    user_prompt = (
-        f"jurisdiction: {inp.jurisdiction.value}\n"
-        f"cause_of_action: {inp.cause_of_action}\n"
-        f"trigger_date: {inp.trigger_date.isoformat()}\n"
-        f"limitation_years: {row.get('years')}\n"
-        f"limitation_date: {limitation_date.isoformat() if limitation_date else 'N/A'}\n"
-        f"statutory_reference: {row.get('statutory_reference')}\n"
-        f"row_notes: {row.get('notes', '')}\n\n"
-        f"--- GROUNDED CONTEXT ---\n{grounding}"
+    structured_input = {
+        "jurisdiction": inp.jurisdiction.value,
+        "cause_of_action": inp.cause_of_action,
+        "trigger_date": inp.trigger_date.isoformat(),
+        "limitation_years": row.get("years"),
+        "limitation_date": limitation_date.isoformat() if limitation_date else None,
+        "statutory_reference": row.get("statutory_reference"),
+        "row_notes": row.get("notes", ""),
+    }
+    schema = json.dumps(_NotesOnly.model_json_schema(), indent=2)
+    prompt = assemble_prompt(
+        "deadline_calc",
+        structured_input,
+        retrieved_context=render_grounding(snippets),
+        output_schema_hint=schema,
     )
-    parsed = llm.complete_json(
-        user_prompt,
-        schema_hint='{"notes": "<2-4 sentences>"}',
-        system=system,
-        max_tokens=512,
+    parsed = llm.complete_structured(
+        prompt.user, _NotesOnly, system=prompt.system, max_tokens=512
     )
-    notes = parsed.get("notes")
-    return str(notes) if isinstance(notes, str) else None
+    return parsed.notes
 
 
 def _render_markdown(out: DeadlineOutput) -> str:
@@ -278,15 +282,9 @@ def _render_markdown(out: DeadlineOutput) -> str:
     return "\n".join(lines)
 
 
-# Convenience wrappers used by tests and tooling -----------------------------
 def supported_combinations() -> list[tuple[str, str]]:
     table = _load_table()
     return [(r["jurisdiction"], r["cause_of_action"]) for r in table.get("periods", [])]
 
 
-__all__ = [
-    "run",
-    "lookup",
-    "supported_combinations",
-    "_add_years",
-]
+__all__ = ["run", "lookup", "supported_combinations", "_add_years"]

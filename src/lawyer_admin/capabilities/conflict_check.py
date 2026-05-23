@@ -1,16 +1,17 @@
 """Capability 7: Conflict Check.
 
 Rules-based matching runs FIRST. The LLM is only used to write a short
-explanation of why the recommendation is what it is. The rules layer is
-deterministic and works without any LLM at all.
+explanation of why the recommendation is what it is.
 """
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
 import yaml
+from pydantic import BaseModel
 
 from ..config import KNOWLEDGE_DIR
 from ..llm import LLMClient, LLMError
@@ -20,11 +21,15 @@ from ..models import (
     ConflictCheckOutput,
     ConflictMatch,
 )
-from ..prompts import load_prompt
+from ..skills import assemble_prompt
 from ..validation import validate_conflict_check
 from ._common import wrap_result
 
 _HEURISTICS_FILE = Path(KNOWLEDGE_DIR) / "conflicts" / "heuristics.yaml"
+
+
+class _ExplanationOnly(BaseModel):
+    explanation: str
 
 
 def _load_heuristics() -> dict:
@@ -33,17 +38,14 @@ def _load_heuristics() -> dict:
 
 def _normalise(name: str, h: dict) -> str:
     s = name.lower().strip()
-    # punctuation
     for c in h.get("normalise_punctuation", {}).get("remove_chars", []):
         s = s.replace(c, "")
     for old, new in h.get("normalise_punctuation", {}).get("replace_chars", {}).items():
         s = s.replace(old, new)
-    # corporate suffixes (longest first)
     for suf in sorted(h.get("strip_suffixes", []), key=len, reverse=True):
         suf = suf.lower()
         if s.endswith(" " + suf) or s.endswith(suf):
             s = s[: -len(suf)].strip()
-    # collapse whitespace
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
@@ -82,7 +84,6 @@ def compute_matches(
             for new_e, new_n, new_c in new_norm:
                 if not new_n:
                     continue
-                # exact
                 if old_norm == new_n:
                     matches.append(
                         ConflictMatch(
@@ -95,7 +96,6 @@ def compute_matches(
                     )
                     types_hit.add("exact_party_match")
                     continue
-                # parent/subsidiary substring on the core name
                 if old_core and new_c and (old_core in new_c or new_c in old_core):
                     matches.append(
                         ConflictMatch(
@@ -108,7 +108,6 @@ def compute_matches(
                     )
                     types_hit.add("parent_or_subsidiary_match")
                     continue
-                # token overlap (Jaccard) above threshold
                 new_tokens = _significant_token_set(new_c, h)
                 if old_tokens and new_tokens:
                     jaccard = len(old_tokens & new_tokens) / len(
@@ -125,7 +124,6 @@ def compute_matches(
                             )
                         )
                         types_hit.add("related_entity_alias")
-                # alias map hit
                 aliases = h.get("known_aliases", {})
                 for _alias_key, alias_list in aliases.items():
                     if (
@@ -144,11 +142,9 @@ def compute_matches(
                         )
                         types_hit.add("related_entity_alias")
 
-    # Aggregate risk score is the max of the match scores, with a floor for any hit.
     risk_score = max((m.score for m in matches), default=0.0)
     if matches and risk_score < 0.3:
         risk_score = 0.3
-
     next_steps = _recommend_steps(types_hit, risk_score)
     return matches, float(risk_score), next_steps
 
@@ -194,7 +190,7 @@ def run(inp: ConflictCheckInput, llm: LLMClient | None = None) -> CapabilityResu
             llm_text = _llm_explanation(llm, matches, risk_score, next_steps)
             if llm_text:
                 explanation = llm_text
-        except LLMError:
+        except (LLMError, Exception):
             pass
 
     out = ConflictCheckOutput(
@@ -233,21 +229,22 @@ def _llm_explanation(
     risk_score: float,
     next_steps: list[str],
 ) -> str | None:
-    system = load_prompt("conflict_check")
-    matches_payload = [m.model_dump() for m in matches]
-    prompt = (
-        f"matches: {matches_payload}\n"
-        f"risk_score: {risk_score}\n"
-        f"recommended_next_steps: {next_steps}\n"
+    structured_input = {
+        "matches": [m.model_dump() for m in matches],
+        "risk_score": risk_score,
+        "recommended_next_steps": next_steps,
+    }
+    schema = json.dumps(_ExplanationOnly.model_json_schema(), indent=2)
+    prompt = assemble_prompt(
+        "conflict_check",
+        structured_input,
+        retrieved_context="",
+        output_schema_hint=schema,
     )
-    parsed = llm.complete_json(
-        prompt,
-        schema_hint='{"explanation": "<3-6 sentences>"}',
-        system=system,
-        max_tokens=512,
+    parsed = llm.complete_structured(
+        prompt.user, _ExplanationOnly, system=prompt.system, max_tokens=512
     )
-    e = parsed.get("explanation")
-    return str(e) if isinstance(e, str) else None
+    return parsed.explanation
 
 
 def _render_markdown(out: ConflictCheckOutput) -> str:

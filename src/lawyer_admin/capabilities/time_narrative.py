@@ -3,44 +3,34 @@
 from __future__ import annotations
 
 from ..llm import LLMClient
-from ..models import (
-    CapabilityResult,
-    TimeNarrativeInput,
-    TimeNarrativeOutput,
-)
-from ..prompts import load_prompt
+from ..models import CapabilityResult, TimeNarrativeInput, TimeNarrativeOutput
 from ..validation import validate_time_narrative
-from ._common import run_with_retry, wrap_result
+from ._common import run_skill, wrap_result
 
 
 def run(inp: TimeNarrativeInput, llm: LLMClient | None = None) -> CapabilityResult:
     llm = llm or LLMClient()
-    # No retrieval needed for this capability — pure prose rewriting on user-supplied content.
-    snippets = []  # intentionally empty
-    payload_lines = []
-    for i, e in enumerate(inp.entries):
-        payload_lines.append(
-            f"{i}. duration_hours={e.duration_hours} matter_reference={e.matter_reference or ''} "
-            f"raw={e.raw_description!r}"
-        )
-    user_prompt = (
-        f"Voice: {inp.voice}\n\n"
-        f"--- ENTRIES ---\n"
-        + "\n".join(payload_lines)
-        + "\n\nReturn a JSON object with `entries`: a list, in the same order, of "
-        "{duration_hours, matter_reference, narrative}."
-    )
-
-    system = load_prompt("time_narrative")
-    output, issues, retried = run_with_retry(
-        llm,
-        user_prompt,
-        system,
-        TimeNarrativeOutput,
+    snippets = []  # no retrieval for pure prose rewriting
+    structured_input = {
+        "voice": inp.voice,
+        "entries": [
+            {
+                "duration_hours": e.duration_hours,
+                "matter_reference": e.matter_reference or "",
+                "raw_description": e.raw_description,
+            }
+            for e in inp.entries
+        ],
+    }
+    output, issues, retried, _meta = run_skill(
+        skill_name="time_narrative",
+        structured_input=structured_input,
+        retrieved_snippets=snippets,
+        output_class=TimeNarrativeOutput,
         validator=lambda o: validate_time_narrative(inp, o),
+        llm=llm,
         max_tokens=2048,
     )
-
     rendered = _render_markdown(output)
     return wrap_result(
         capability="time_narrative",

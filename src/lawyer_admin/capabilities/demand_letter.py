@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 from datetime import date
 
 import frontmatter  # type: ignore[import-untyped]
@@ -14,10 +15,9 @@ from ..models import (
     Jurisdiction,
     PrejudiceBasis,
 )
-from ..prompts import load_prompt
 from ..retrieval import get_retriever
 from ..validation import validate_demand_letter
-from ._common import render_grounding, run_with_retry, wrap_result
+from ._common import run_skill, wrap_result
 
 _TEMPLATE_BY_JX = {
     Jurisdiction.SG: "templates/letter_of_demand_sg.md",
@@ -39,11 +39,8 @@ def _load_template(jurisdiction: Jurisdiction) -> str:
         raise FileNotFoundError(f"Demand template not found: {rel}")
     body = snip.text
     if body.startswith("---"):
-        try:
-            post = frontmatter.loads(body)
-            body = post.content.strip()
-        except Exception:
-            pass
+        with contextlib.suppress(Exception):
+            body = frontmatter.loads(body).content.strip()
     return body
 
 
@@ -53,43 +50,41 @@ def run(inp: DemandLetterInput, llm: LLMClient | None = None) -> CapabilityResul
 
     snippets = get_retriever().retrieve(
         f"limitation period {inp.jurisdiction.value} contract demand debt recovery",
-        top_k=4,
+        top_k=3,
         filter={"jurisdiction": inp.jurisdiction.value},
     )
-    grounding = render_grounding(snippets)
 
     today = date.today().strftime("%d %B %Y")
     deadline_long = inp.deadline.strftime("%d %B %Y")
     prejudice_label = _PREJUDICE_LABEL[inp.prejudice_basis]
     reference = inp.reference_number or f"DEMAND/{date.today().strftime('%Y%m%d')}/01"
 
-    user_prompt = (
-        "Fill the following Letter of Demand template using the supplied parameters.\n\n"
-        f"--- PARAMETERS ---\n"
-        f"sender_name: {inp.sender_name}\n"
-        f"sender_address: {inp.sender_address}\n"
-        f"sender_contact: {inp.sender_contact}\n"
-        f"recipient_name: {inp.recipient_name}\n"
-        f"recipient_address: {inp.recipient_address}\n"
-        f"letter_date: {today}\n"
-        f"amount_owed: {inp.amount_owed:,.2f}\n"
-        f"currency: {inp.currency}\n"
-        f"description_of_obligation: {inp.description_of_obligation}\n"
-        f"deadline: {deadline_long}\n"
-        f"prejudice_basis: {prejudice_label}\n"
-        f"reference_number: {reference}\n"
-        f"facts: {inp.facts or '(none supplied)'}\n\n"
-        f"--- TEMPLATE ---\n{template}\n\n"
-        f"--- GROUNDED CONTEXT ---\n{grounding}"
-    )
+    structured_input = {
+        "sender_name": inp.sender_name,
+        "sender_address": inp.sender_address,
+        "sender_contact": inp.sender_contact,
+        "recipient_name": inp.recipient_name,
+        "recipient_address": inp.recipient_address,
+        "letter_date": today,
+        "amount_owed": f"{inp.amount_owed:,.2f}",
+        "currency": inp.currency,
+        "description_of_obligation": inp.description_of_obligation,
+        "deadline": deadline_long,
+        "deadline_iso": inp.deadline.isoformat(),
+        "prejudice_basis": prejudice_label,
+        "reference_number": reference,
+        "facts": inp.facts or "(none supplied)",
+        "jurisdiction": inp.jurisdiction.value,
+        "template": template,
+    }
 
-    system = load_prompt("demand_letter")
-    output, issues, retried = run_with_retry(
-        llm,
-        user_prompt,
-        system,
-        DemandLetterOutput,
+    output, issues, retried, _meta = run_skill(
+        skill_name="demand_letter",
+        structured_input=structured_input,
+        retrieved_snippets=snippets,
+        output_class=DemandLetterOutput,
         validator=lambda o: validate_demand_letter(inp, o),
+        llm=llm,
         max_tokens=2048,
     )
 

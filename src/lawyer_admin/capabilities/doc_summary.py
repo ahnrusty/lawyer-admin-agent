@@ -1,9 +1,4 @@
-"""Capability 4: Document Summarizer.
-
-Accepts free text, PDF bytes, or DOCX bytes and emits a structured summary
-backed by a hallucination cross-check (the validator scans the source for
-the headings the LLM claims).
-"""
+"""Capability 4: Document Summarizer."""
 
 from __future__ import annotations
 
@@ -11,15 +6,10 @@ import io
 from pathlib import Path
 
 from ..llm import LLMClient
-from ..models import (
-    CapabilityResult,
-    DocumentSummaryInput,
-    DocumentSummaryOutput,
-)
-from ..prompts import load_prompt
+from ..models import CapabilityResult, DocumentSummaryInput, DocumentSummaryOutput
 from ..retrieval import get_retriever
 from ..validation import validate_doc_summary
-from ._common import render_grounding, run_with_retry, wrap_result
+from ._common import run_skill, wrap_result
 
 
 def extract_text_from_pdf(data: bytes) -> str:
@@ -58,11 +48,9 @@ def run(inp: DocumentSummaryInput, llm: LLMClient | None = None) -> CapabilityRe
 
     snippets = get_retriever().retrieve(
         "common contract clauses governing law termination indemnity confidentiality",
-        top_k=4,
+        top_k=3,
     )
-    grounding = render_grounding(snippets)
 
-    # Limit very large documents to a single chunk for v1; chunked summarisation is a v2 upgrade.
     body = inp.document_text
     if len(body) > 18000:
         body = (
@@ -70,19 +58,18 @@ def run(inp: DocumentSummaryInput, llm: LLMClient | None = None) -> CapabilityRe
             + "\n\n[... document truncated for summarisation; full text was longer ...]"
         )
 
-    user_prompt = (
-        f"Filename: {inp.filename or '(none)'}\n\n"
-        f"--- DOCUMENT TEXT ---\n{body}\n\n"
-        f"--- GROUNDED CONTEXT (common clause patterns; do not assume they are present) ---\n{grounding}"
-    )
+    structured_input = {
+        "filename": inp.filename or "(none)",
+        "document_text": body,
+    }
 
-    system = load_prompt("doc_summary")
-    output, issues, retried = run_with_retry(
-        llm,
-        user_prompt,
-        system,
-        DocumentSummaryOutput,
+    output, issues, retried, _meta = run_skill(
+        skill_name="doc_summary",
+        structured_input=structured_input,
+        retrieved_snippets=snippets,
+        output_class=DocumentSummaryOutput,
         validator=lambda o: validate_doc_summary(inp, o),
+        llm=llm,
         max_tokens=2048,
     )
 

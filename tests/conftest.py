@@ -1,9 +1,8 @@
 """Shared pytest fixtures.
 
-The test suite never makes a real LLM call. Instead, fixtures provide a
-`FakeLLM` whose `complete` and `complete_json` return canned responses that
-match the per-test scenario. This lets CI run without API keys and without
-sentence-transformers having to download models.
+The test suite never makes a real LLM call. `FakeLLM` returns canned
+responses for both the legacy `complete_json` API and the new
+`complete_structured` API.
 """
 
 from __future__ import annotations
@@ -13,23 +12,31 @@ from collections.abc import Callable
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from lawyer_admin.llm import LLMClient, LLMResponse, TokenUsage
 
 
 class FakeLLM(LLMClient):
-    """Deterministic LLM stand-in. Set `responses` (list[str]) or `json_responses`."""
+    """Deterministic stand-in for LLMClient.
+
+    Three response queues:
+      - text_responses    : fed to `complete()`
+      - json_responses    : fed to `complete_json()` and to `complete_structured()`
+      - structured_responses : explicit canned BaseModel instances for `complete_structured()`
+    """
 
     def __init__(
         self,
         text_responses: list[str] | None = None,
         json_responses: list[dict[str, Any]] | None = None,
+        structured_responses: list[BaseModel] | None = None,
     ):
-        # Bypass real LLMClient __init__: we don't need provider config.
         self.settings = type("S", (), {"provider": "fake", "model": "fake-model"})()
         self._cumulative_usage = TokenUsage()
         self._text = list(text_responses or [])
         self._json = list(json_responses or [])
+        self._structured = list(structured_responses or [])
         self.calls: list[dict[str, Any]] = []
 
     @property
@@ -63,13 +70,49 @@ class FakeLLM(LLMClient):
             return json.loads(self._text.pop(0))
         raise RuntimeError("FakeLLM: no canned response left")
 
+    def complete_structured(
+        self,
+        prompt: str,
+        model_class: Any,
+        system: str = "",
+        *,
+        max_tokens: int = 2048,
+    ) -> Any:
+        self.calls.append(
+            {
+                "prompt": prompt,
+                "system": system,
+                "kind": "structured",
+                "model": model_class.__name__,
+            }
+        )
+        if self._structured:
+            inst = self._structured.pop(0)
+            return (
+                inst
+                if isinstance(inst, model_class)
+                else model_class.model_validate(
+                    inst.model_dump() if isinstance(inst, BaseModel) else inst
+                )
+            )
+        if self._json:
+            return model_class.model_validate(self._json.pop(0))
+        if self._text:
+            return model_class.model_validate(json.loads(self._text.pop(0)))
+        raise RuntimeError("FakeLLM: no canned response left")
+
 
 @pytest.fixture
 def fake_llm() -> Callable[..., FakeLLM]:
     def _factory(
         json_responses: list[dict[str, Any]] | None = None,
         text_responses: list[str] | None = None,
+        structured_responses: list[BaseModel] | None = None,
     ) -> FakeLLM:
-        return FakeLLM(text_responses=text_responses, json_responses=json_responses)
+        return FakeLLM(
+            text_responses=text_responses,
+            json_responses=json_responses,
+            structured_responses=structured_responses,
+        )
 
     return _factory
