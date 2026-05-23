@@ -70,12 +70,17 @@ def _banner() -> None:
     )
 
 
-def _sidebar() -> tuple[str, bool]:
+def _sidebar() -> tuple[str, bool, bool]:
     st.sidebar.title("Lawyer Admin AI Agent")
     use_local = st.sidebar.toggle(
         "Use local Ollama",
         value=False,
         help="Routes calls through Ollama on localhost:11434 instead of Anthropic / OpenAI.",
+    )
+    smart_routing = st.sidebar.toggle(
+        "Smart routing (ask)",
+        value=False,
+        help="Single free-text input instead of the per-capability forms.",
     )
     capability = st.sidebar.radio(
         "Capability",
@@ -90,11 +95,19 @@ def _sidebar() -> tuple[str, bool]:
             "About / sources",
         ],
         index=0,
+        disabled=smart_routing,
     )
     s = load_settings(local_override=use_local)
+    from ..models import get_profile
+
+    profile = get_profile(s.model)
     st.sidebar.caption(f"provider: `{s.provider}` · model: `{s.model}`")
     st.sidebar.caption(f"retrieval backend: `{get_retriever().backend_name}`")
-    return capability, use_local
+    if profile.recommended_capabilities:
+        st.sidebar.caption(
+            "recommended for this model: " + ", ".join(profile.recommended_capabilities)
+        )
+    return capability, use_local, smart_routing
 
 
 def _llm_client() -> LLMClient:
@@ -483,14 +496,65 @@ def _footer() -> None:
 # ---------------------------------------------------------------------------
 
 
+def panel_smart_routing() -> None:
+    from ..router import route
+
+    st.header("Smart routing (ask)")
+    st.write(
+        "Type a single natural-language request. The router picks the best "
+        "capability via regex rules first; if none match it asks the LLM "
+        "(< 100-token classifier prompt)."
+    )
+    text = st.text_area(
+        "Request",
+        value="draft an NDA between Acme Pte Ltd and Beta LLP, mutual, 2 years",
+        height=120,
+    )
+    if not st.button("Route + run"):
+        return
+    decision = route(text, llm=_llm_client())
+    st.info(
+        f"**Routed to**: `{decision.capability}` · via `{decision.via}` · "
+        f"confidence {decision.confidence:.2f}\n\n"
+        f"matched pattern: `{decision.matched_pattern or '-'}`"
+    )
+
+    if decision.capability == "intake":
+        result = cap_intake.run(
+            IntakeInput(free_text=text, jurisdiction=Jurisdiction.SG),
+            llm=_llm_client(),
+        )
+        _show_result(result)
+        _track_cost(result)
+    elif decision.capability == "nda":
+        from ..cli import _parse_nda_freeform  # reuse the same parser
+
+        result = cap_nda.run(_parse_nda_freeform(text), llm=_llm_client())
+        _show_result(result)
+        _track_cost(result)
+    elif decision.capability == "deadline_calc":
+        from ..cli import _parse_deadline_freeform
+
+        result = cap_deadline.run(_parse_deadline_freeform(text), llm=_llm_client())
+        _show_result(result)
+        _track_cost(result)
+    else:
+        st.warning(
+            f"`{decision.capability}` requires structured input. "
+            "Use the per-capability panel instead."
+        )
+
+
 def main() -> None:
     _setup_page()
-    capability, use_local = _sidebar()
+    capability, use_local, smart_routing = _sidebar()
     st.session_state["use_local"] = use_local
     st.title("Lawyer Admin AI Agent")
     _banner()
 
-    if capability == "Client intake":
+    if smart_routing:
+        panel_smart_routing()
+    elif capability == "Client intake":
         panel_intake()
     elif capability == "NDA generator":
         panel_nda()
