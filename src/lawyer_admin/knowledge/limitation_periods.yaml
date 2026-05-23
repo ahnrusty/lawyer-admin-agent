@@ -1,0 +1,151 @@
+# limitation_periods.yaml
+# Machine-readable limitation periods.
+# The deadline calculator queries this directly. The LLM does NOT compute dates.
+#
+# Schema:
+#   - jurisdiction: ISO-style code (SG, EW, OTHER)
+#     cause_of_action: canonical name (lowercase, snake_case)
+#     years: integer
+#     statutory_reference: human-readable cite (must match a knowledge/statutes/*.md source)
+#     notes: free text caveats
+#     extension_grounds: list of grounds that can postpone the start of the period
+#
+# Generic "OTHER" entries are intentionally omitted; the calculator returns a
+# refusal-with-warning for jurisdictions not listed here.
+
+singapore: &sg_meta
+  jurisdiction: SG
+  source_file: statutes/sg_limitation_act_1959.md
+  source_url: https://sso.agc.gov.sg/Act/LA1959
+
+england_and_wales: &ew_meta
+  jurisdiction: EW
+  source_file: statutes/ew_limitation_act_1980.md
+  source_url: https://www.legislation.gov.uk/ukpga/1980/58
+
+periods:
+  # ---- Singapore ----
+  - jurisdiction: SG
+    cause_of_action: contract
+    years: 6
+    statutory_reference: "Limitation Act 1959 (SG) s 6(1)(a)"
+    notes: "From the date the cause of action accrued (typically date of breach)."
+    extension_grounds: [fraud, concealment, mistake, disability]
+
+  - jurisdiction: SG
+    cause_of_action: tort
+    years: 6
+    statutory_reference: "Limitation Act 1959 (SG) s 6(1)(a)"
+    notes: "Defamation: time runs from the date of publication."
+    extension_grounds: [fraud, concealment, mistake, disability]
+
+  - jurisdiction: SG
+    cause_of_action: personal_injury
+    years: 3
+    statutory_reference: "Limitation Act 1959 (SG) s 24A and s 8"
+    notes: "Three years from accrual or from date of knowledge, whichever is later."
+    extension_grounds: [knowledge_date, disability]
+
+  - jurisdiction: SG
+    cause_of_action: latent_damage_negligence
+    years: 3
+    statutory_reference: "Limitation Act 1959 (SG) s 24A"
+    notes: "3 years from date of knowledge; long-stop of 15 years from act/omission."
+    extension_grounds: [knowledge_date]
+    long_stop_years: 15
+
+  - jurisdiction: SG
+    cause_of_action: recovery_of_land
+    years: 12
+    statutory_reference: "Limitation Act 1959 (SG) s 9"
+    notes: "12 years from date of accrual of right of action."
+    extension_grounds: [disability]
+
+  - jurisdiction: SG
+    cause_of_action: judgment_debt
+    years: 12
+    statutory_reference: "Limitation Act 1959 (SG) s 6(3)"
+    notes: "12 years to enforce; 6 years for arrears of interest on judgment debt."
+    extension_grounds: []
+
+  - jurisdiction: SG
+    cause_of_action: account
+    years: 6
+    statutory_reference: "Limitation Act 1959 (SG) s 6(2)"
+    notes: "Action for an account: 6 years from the matter in question."
+    extension_grounds: []
+
+  - jurisdiction: SG
+    cause_of_action: statutory_penalty
+    years: 1
+    statutory_reference: "Limitation Act 1959 (SG) s 6(4)"
+    notes: "Penalty / forfeiture sums under written law: 1 year from accrual."
+    extension_grounds: []
+
+  - jurisdiction: SG
+    cause_of_action: equitable_relief
+    years: 6
+    statutory_reference: "Limitation Act 1959 (SG) s 6(7)"
+    notes: "Specific performance, injunction, and other equitable relief, subject to ss 22 and 32."
+    extension_grounds: [fraud, concealment, mistake]
+
+  - jurisdiction: SG
+    cause_of_action: breach_of_trust_against_trustee_for_fraud
+    years: null
+    statutory_reference: "Limitation Act 1959 (SG) s 22"
+    notes: "No limitation period for action by beneficiary against trustee for fraud / fraudulent breach of trust, or to recover trust property in trustee's hands."
+    extension_grounds: []
+
+  # ---- England and Wales ----
+  - jurisdiction: EW
+    cause_of_action: contract
+    years: 6
+    statutory_reference: "Limitation Act 1980 (EW) s 5"
+    notes: "Simple contract: 6 years."
+    extension_grounds: [fraud, concealment, mistake, disability]
+
+  - jurisdiction: EW
+    cause_of_action: contract_under_seal
+    years: 12
+    statutory_reference: "Limitation Act 1980 (EW) s 8"
+    notes: "Specialty (deed): 12 years."
+    extension_grounds: [fraud, concealment, mistake]
+
+  - jurisdiction: EW
+    cause_of_action: tort
+    years: 6
+    statutory_reference: "Limitation Act 1980 (EW) s 2"
+    notes: "Tort generally: 6 years."
+    extension_grounds: [fraud, concealment, mistake, disability]
+
+  - jurisdiction: EW
+    cause_of_action: defamation
+    years: 1
+    statutory_reference: "Limitation Act 1980 (EW) s 4A"
+    notes: "Libel or slander: 1 year, with court discretion under s 32A."
+    extension_grounds: []
+
+  - jurisdiction: EW
+    cause_of_action: personal_injury
+    years: 3
+    statutory_reference: "Limitation Act 1980 (EW) s 11"
+    notes: "From accrual or knowledge, whichever later. Court discretion under s 33."
+    extension_grounds: [knowledge_date, disability]
+
+  - jurisdiction: EW
+    cause_of_action: latent_damage_negligence
+    years: 3
+    statutory_reference: "Limitation Act 1980 (EW) s 14A"
+    notes: "3 years from knowledge; 15-year long-stop under s 14B."
+    extension_grounds: [knowledge_date]
+    long_stop_years: 15
+
+  - jurisdiction: EW
+    cause_of_action: recovery_of_land
+    years: 12
+    statutory_reference: "Limitation Act 1980 (EW) s 15"
+    notes: "12 years from accrual."
+    extension_grounds: [disability]
+
+# Internal review reminders (days BEFORE the limitation date)
+review_offsets_days: [60, 30, 14, 7]

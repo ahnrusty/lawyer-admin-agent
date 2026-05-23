@@ -1,0 +1,96 @@
+# conflicts/heuristics.yaml
+# Deterministic, rule-based conflict-check signals. Run BEFORE the LLM is consulted.
+# The LLM only explains the matches; it does not produce them.
+
+# Common corporate suffixes to strip when matching entity names (case-insensitive).
+# Order matters: longer multi-word suffixes are stripped before single tokens.
+strip_suffixes:
+  - "private limited"
+  - "pte ltd"
+  - "pte. ltd."
+  - "pte. ltd"
+  - "pte limited"
+  - "limited liability company"
+  - "limited liability partnership"
+  - "llc"
+  - "llp"
+  - "ltd"
+  - "ltd."
+  - "limited"
+  - "incorporated"
+  - "inc."
+  - "inc"
+  - "corp."
+  - "corporation"
+  - "co."
+  - "company"
+  - "gmbh"
+  - "s.a."
+  - "s.a"
+  - "sa"
+  - "ag"
+  - "kk"
+  - "k.k."
+  - "plc"
+  - "n.v."
+  - "n.v"
+  - "bv"
+  - "b.v."
+
+# Common group/structural words used to derive a "core name" for fuzzy matching.
+strip_group_words:
+  - "holdings"
+  - "group"
+  - "international"
+  - "asia"
+  - "asia pacific"
+  - "global"
+  - "international"
+  - "worldwide"
+
+# Punctuation and symbol normalisation.
+normalise_punctuation:
+  remove_chars: [".", ",", "/", "\\", "&", "+"]
+  replace_chars:
+    "@": " at "
+    "_": " "
+    "-": " "
+
+# Tokens that should NOT be treated as significant for matching (low entropy).
+# Used to filter substring matches that would otherwise look like a hit.
+stopwords:
+  - the
+  - and
+  - of
+  - for
+  - to
+  - in
+  - on
+  - by
+  - a
+  - an
+
+# Risk signals — surfaced as separate match types.
+# These are descriptive: the rules layer emits one or more of these, and the
+# LLM is asked to explain them in the final output.
+risk_signal_types:
+  - exact_party_match           # identical normalised entity
+  - parent_or_subsidiary_match  # one entity's core name is a substring of the other after suffix strip
+  - shared_director_signal      # entity name appears as a director on another existing matter (input-driven)
+  - prior_adverse_party         # current matter party is a previous adverse party
+  - industry_overlap            # same industry tag and sensitive area (e.g. M&A, employment dispute)
+  - related_entity_alias        # alias hit (e.g. "BigCo" vs "Big Co Holdings Pte Ltd")
+
+# Canned alias map (small starter — extend per firm). Keys are normalised forms.
+known_aliases:
+  bigco: ["bigco", "bigco holdings", "bigco group", "bigco international"]
+  acme:  ["acme", "acme corp", "acme co", "acme industries"]
+
+# Tokens that strongly indicate an industry, used for overlap signals.
+industry_tags:
+  finance:    ["bank", "capital", "finance", "fund", "asset", "wealth", "securities"]
+  tech:       ["tech", "labs", "ai", "software", "data", "systems", "studios"]
+  healthcare: ["pharma", "medical", "health", "bio", "clinic", "hospital"]
+  property:   ["property", "real estate", "realty", "land", "estates"]
+  legal:      ["law", "legal", "advocates", "solicitors", "attorneys"]
+  retail:     ["retail", "stores", "mart", "supermarket", "department"]

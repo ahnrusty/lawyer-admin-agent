@@ -1,0 +1,113 @@
+{
+  "$comment": "Authoritative Singapore and E&W legal sources used by the system. Each entry has name, citation_format, url, and notes. The retrieval layer indexes the notes; the LLM is told to cite the matching name + url, never to invent one.",
+  "authorities": [
+    {
+      "name": "Singapore Statutes Online (SSO)",
+      "citation_format": "<Act name> <year> (Singapore) s <section>",
+      "url": "https://sso.agc.gov.sg/",
+      "notes": "Primary source for Singapore statutes. Operated by AGC. Use the section anchor (e.g. ?ProvIds=pr6-) for stable links."
+    },
+    {
+      "name": "Singapore Academy of Law (SAL)",
+      "citation_format": "SAL <publication> (<year>)",
+      "url": "https://sal.org.sg/",
+      "notes": "Statutory body. Publishes guides, journal articles, and runs FLIP / GLIDE accelerator."
+    },
+    {
+      "name": "LawNet",
+      "citation_format": "LawNet (<URL>)",
+      "url": "https://www.lawnet.sg/",
+      "notes": "Singapore legal research portal operated by SAL. Subscription-based."
+    },
+    {
+      "name": "Singapore Court of Appeal (SGCA)",
+      "citation_format": "[YYYY] SGCA <number>",
+      "url": "https://www.judiciary.gov.sg/",
+      "notes": "Highest court in Singapore. Citations: e.g. [2024] SGCA 5."
+    },
+    {
+      "name": "Singapore High Court - General Division (SGHC)",
+      "citation_format": "[YYYY] SGHC <number>",
+      "url": "https://www.judiciary.gov.sg/",
+      "notes": "General Division of the High Court. Citations: e.g. [2024] SGHC 100. SGHC(I) for the International Commercial Court."
+    },
+    {
+      "name": "Rules of Court 2021 (Singapore)",
+      "citation_format": "Rules of Court 2021 (SG) O <order> r <rule>",
+      "url": "https://sso.agc.gov.sg/SL/CJTPA1948-S114-2021",
+      "notes": "Singapore civil procedure rules in force from 1 April 2022. Replaces the Rules of Court 2014."
+    },
+    {
+      "name": "Insolvency, Restructuring and Dissolution Act 2018 (SG)",
+      "citation_format": "IRDA 2018 (SG) s <section>",
+      "url": "https://sso.agc.gov.sg/Act/IRDA2018",
+      "notes": "Statutory demand threshold and bankruptcy thresholds are set under this Act."
+    },
+    {
+      "name": "Ministry of Law (MinLaw) - Singapore",
+      "citation_format": "MinLaw <publication name> (<date>)",
+      "url": "https://www.mlaw.gov.sg/",
+      "notes": "Issued the Guide for Using Generative AI in the Legal Sector on 6 March 2026."
+    },
+    {
+      "name": "Inland Revenue Authority of Singapore (IRAS)",
+      "citation_format": "IRAS e-Tax Guide <title> (<date>)",
+      "url": "https://www.iras.gov.sg/",
+      "notes": "Authoritative on Singapore tax, including GST (currently 9% from 1 January 2024) and stamp duty on legal documents."
+    },
+    {
+      "name": "Accounting and Corporate Regulatory Authority (ACRA)",
+      "citation_format": "ACRA <reference>",
+      "url": "https://www.acra.gov.sg/",
+      "notes": "Companies registry. Annual returns under Companies Act 1967 s 197."
+    },
+    {
+      "name": "Singapore International Arbitration Centre (SIAC)",
+      "citation_format": "SIAC Rules <year> r <rule>",
+      "url": "https://siac.org.sg/",
+      "notes": "SIAC Rules 2025 are the current arbitration rules. Used in SIAC arbitration clauses."
+    },
+    {
+      "name": "Singapore Mediation Centre (SMC)",
+      "citation_format": "SMC Mediation Rules <year>",
+      "url": "https://www.mediation.com.sg/",
+      "notes": "SMC mediation rules. Often referenced in tiered dispute resolution clauses."
+    },
+    {
+      "name": "Personal Data Protection Act 2012 (SG)",
+      "citation_format": "PDPA 2012 (SG) s <section>",
+      "url": "https://sso.agc.gov.sg/Act/PDPA2012",
+      "notes": "Singapore data protection statute. Referenced in data protection clauses."
+    },
+    {
+      "name": "Electronic Transactions Act 2010 (SG)",
+      "citation_format": "ETA 2010 (SG) s <section>",
+      "url": "https://sso.agc.gov.sg/Act/ETA2010",
+      "notes": "Authorises electronic signatures and electronic records in Singapore. Some excluded categories (e.g. wills, real-property conveyances) - check Schedule 1."
+    },
+    {
+      "name": "Contracts (Rights of Third Parties) Act 2001 (SG)",
+      "citation_format": "CRTPA 2001 (SG) s <section>",
+      "url": "https://sso.agc.gov.sg/Act/CRTPA2001",
+      "notes": "Allows third parties to enforce contractual terms in some circumstances. Standard contracts often expressly exclude its application."
+    },
+    {
+      "name": "UK Solicitors Regulation Authority (SRA)",
+      "citation_format": "SRA <document>",
+      "url": "https://www.sra.org.uk/",
+      "notes": "Regulator for solicitors in England and Wales. Authorised the first AI-only law firm (Garfield.Law) in May 2025."
+    },
+    {
+      "name": "Legislation.gov.uk",
+      "citation_format": "<Act name> <year> s <section>",
+      "url": "https://www.legislation.gov.uk/",
+      "notes": "Primary source for UK legislation including the Limitation Act 1980."
+    },
+    {
+      "name": "American Bar Association - Formal Opinion 512",
+      "citation_format": "ABA Standing Comm. on Ethics & Prof'l Resp., Formal Op. 512 (29 July 2024)",
+      "url": "https://www.americanbar.org/news/abanews/aba-news-archives/2024/07/aba-issues-first-ethics-guidance-ai-tools/",
+      "notes": "First ABA ethics opinion on generative AI. Covers competence, confidentiality, communication, fees."
+    }
+  ]
+}
