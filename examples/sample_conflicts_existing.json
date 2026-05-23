@@ -1,0 +1,23 @@
+[
+  {
+    "matter_id": "M-001",
+    "client": "BigCo Holdings Pte Ltd",
+    "parties": ["BigCo Holdings Pte Ltd", "Smaller Co Ltd"],
+    "description": "M&A advisory in Q1 2026",
+    "closed": false
+  },
+  {
+    "matter_id": "M-002",
+    "client": "Acme Corp",
+    "parties": ["Acme Corp", "Other LLC"],
+    "description": "Employment dispute",
+    "closed": true
+  },
+  {
+    "matter_id": "M-003",
+    "client": "Gamma Industries Pte Ltd",
+    "parties": ["Gamma Industries Pte Ltd"],
+    "description": "Contract review",
+    "closed": false
+  }
+]

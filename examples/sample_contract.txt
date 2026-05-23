@@ -1,0 +1,25 @@
+SERVICES AGREEMENT
+
+This Services Agreement ("Agreement") is dated 1 March 2026 and is between Alpha Pte. Ltd., a company incorporated in Singapore ("Provider"), and Beta Co. Pte. Ltd., a company incorporated in Singapore ("Client").
+
+1. Services. The Provider will deliver consulting services as described in Schedule A.
+
+2. Fees. The Client shall pay the Provider SGD 5,000 per month, exclusive of GST.
+
+3. Term. This Agreement shall continue for an initial term of 12 months, automatically renewing for successive 12-month periods unless either party gives 60 days' written notice of non-renewal.
+
+4. Confidentiality. Each party shall keep the other's confidential information confidential during and for 3 years after the term.
+
+5. Intellectual Property. All deliverables created by the Provider shall vest absolutely in the Client on payment.
+
+6. Termination. Either party may terminate for material breach not remedied within 14 days of written notice. The Client may terminate for convenience on 30 days' notice; the Provider may not.
+
+7. Indemnity. The Provider shall indemnify the Client against any third-party claim that the deliverables (in unmodified form) infringe third-party IP.
+
+8. Limitation of Liability. Each party's total liability is capped at the total fees paid in the 12 months preceding the claim. Carve-outs: confidentiality, IP indemnity, fraud, death or personal injury caused by negligence.
+
+9. Governing Law. This Agreement is governed by the laws of Singapore. The parties submit to the exclusive jurisdiction of the Singapore courts.
+
+10. Notices. Notices by email to the addresses below.
+
+11. Entire Agreement. This Agreement is the entire agreement between the parties.
