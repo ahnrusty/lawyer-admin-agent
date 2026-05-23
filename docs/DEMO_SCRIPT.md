@@ -163,16 +163,30 @@ Click **Run conflict check**. Show:
 
 ---
 
-## 9. The "no internet" close (1 min)
+## 9. The "no internet" close — fully local on Ollama (2 min)
 
 If you didn't already do it in step 2, do it now.
 
-1. Disconnect the wifi.
-2. Toggle the sidebar to "Use local Ollama".
-3. Re-run the deadline calculator.
-4. Re-run the NDA generator (slower; local Gemma 3 takes 20-30 seconds for the NDA).
+1. Disconnect the WiFi (or simulate by quitting the cloud-LLM provider session).
+2. Toggle the sidebar to "Use local Ollama" — or run from a fresh terminal:
+   ```bash
+   export LLM_PROVIDER=ollama
+   export OLLAMA_MODEL=gemma3:12b   # or qwen3:8b
+   bash scripts/demo.sh
+   ```
+3. Re-run the deadline calculator. It uses zero LLM tokens for the date math; you can do this with `--no-llm` to demonstrate the deterministic core, or with the LLM enabled to show the explanatory paragraph generated locally.
+4. Run the smart-routed natural-language entry point:
+   ```bash
+   lawyer-admin ask "draft an NDA between Acme Pte Ltd and Beta LLP, mutual, 2 years" --local --show-tokens
+   ```
+   Show:
+   - The router selecting `nda` via a regex rule, with no LLM call required for routing.
+   - The token breakdown printed at the end (`tokens (cumulative this CLI run): in=X out=Y`).
+   - The validator passing (no `nda.unfilled_placeholders` errors).
 
-> "This is fully self-contained. The bundled knowledge base is the source of truth, the retrieval is local, the validation is local, and the LLM is local. No data leaves the laptop. That's exactly the safety bar the ABA's Formal Opinion 512 expects when client confidential information is involved."
+5. Show `docs/OLLAMA.md` and the recommended-capability matrix. Point at the `qwen3:8b` row: drafting capabilities are marked `⚠️` because 8B models are weaker at long-form drafting; the validators catch placeholder leaks anyway.
+
+> "Fully self-contained. Bundled knowledge base, local retrieval, local validation, local LLM. No data leaves the laptop. That's the bar the ABA's Formal Opinion 512 expects when client-confidential information is involved. And the rules + skills + structured-output refactor means even an 8B model can produce a validator-passing NDA."
 
 ---
 

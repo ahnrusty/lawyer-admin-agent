@@ -1,10 +1,14 @@
 # Lawyer Admin AI Agent
 
-> Most legal admin work is structured drafting, summarisation, and deadline math — all of which modern LLMs handle well. This repo is a working MVP that automates seven common lawyer admin tasks, fully self-contained, runs offline.
+> Most legal admin work is structured drafting, summarisation, and deadline math — all of which modern LLMs handle well. This repo is a working MVP that automates seven common lawyer admin tasks, fully self-contained, runs offline on a local Ollama 8B model.
 
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 Built to demonstrate that routine legal admin **is** automatable. The hard parts of lawyering — judgment, advocacy, relationships — are not what this targets.
+
+- **Runs fully local on an 8B Ollama model** (`gemma3:12b`, `qwen3:8b`, `llama3.3:8b`) — no cloud dependency.
+- **Provider-aware structured output** (Anthropic tool-use, OpenAI `response_format`, Ollama `format`) so even small local models reliably emit valid JSON.
+- **Rules + skills + retrieval architecture** — the agent ships with all the legal context it needs as bundled, version-controlled files. The LLM is a reasoning engine over the knowledge base, not the source of legal truth.
 
 ---
 
@@ -59,16 +63,19 @@ bash scripts/demo.sh            # opens Streamlit at http://localhost:8501
 User
  │
  ▼
-UI / CLI
+UI / CLI / `lawyer-admin ask "..."` (smart-routing dispatcher)
  │
  ▼
 Capability runner
- │   ├── Retrieval layer  ── ChromaDB + sentence-transformers (or TF-IDF fallback)
- │   ├── Validation layer ── deterministic per-capability rules (run before/after the LLM)
- │   └── LLM (Anthropic / OpenAI / local Ollama)
+ │   ├── Rules + Skill loader (RULES + SKILL composition)
+ │   ├── Retrieval layer        — ChromaDB + sentence-transformers (or TF-IDF fallback)
+ │   ├── LLM                    — Anthropic / OpenAI / local Ollama, with provider-aware structured output
+ │   └── Validation layer       — deterministic per-capability rules (run after the LLM, retry-once on errors)
  ▼
 Grounded, validated output
 ```
+
+See [`docs/OLLAMA.md`](docs/OLLAMA.md) for the local-first setup and the recommended-capability matrix per model. See [`docs/TOKEN_BUDGETS.md`](docs/TOKEN_BUDGETS.md) for the before/after measurement of the rules+skills refactor.
 
 - **Zero network calls at runtime** except to the configured LLM endpoint.
 - **No legal-database APIs**. The bundled knowledge base is the source of truth.
@@ -94,21 +101,31 @@ For a 10-minute live walkthrough script, see [`docs/DEMO_SCRIPT.md`](docs/DEMO_S
 ## Common CLI calls
 
 ```bash
+# Smart-routed natural-language entry point (recommended for demos)
+python -m lawyer_admin.cli ask "draft an NDA between Acme Pte Ltd and Beta LLP, mutual, 2 years"
+python -m lawyer_admin.cli ask "compute the SG limitation date for a contract claim from 2024-03-15"
+
 # Deterministic (no API key needed)
 python -m lawyer_admin.cli deadline --cause contract --trigger 2024-03-15 --jurisdiction SG --no-llm
 
-# With Anthropic / OpenAI
+# Direct subcommands
 python -m lawyer_admin.cli intake "my landlord refuses to return my deposit..."
 python -m lawyer_admin.cli nda --disclosing 'Acme Pte Ltd' --receiving 'Beta Co Pte Ltd' --purpose 'partnership' --years 3 --out NDA.md
-python -m lawyer_admin.cli demand-letter \
-  --sender 'Acme Pte Ltd' --sender-address '1 Test Way, Singapore' --sender-contact 'claims@acme.example' \
-  --recipient 'Beta Co Pte Ltd' --recipient-address '2 Demo Road, Singapore' \
-  --description 'Outstanding invoice INV-2026-001' --amount 12500 --deadline 2026-06-23 \
-  --prejudice with_prejudice --out demand.md
 
 # Routes through Ollama on localhost:11434, no API key
-python -m lawyer_admin.cli intake "the matter facts..." --local
+python -m lawyer_admin.cli ask "draft an NDA..." --local --show-tokens
 ```
+
+## Benchmark a local model
+
+```bash
+PYTHONPATH=src .venv/bin/python -m benchmarks.run \
+    --model qwen3:8b \
+    --output benchmarks/results/qwen3-8b.json \
+    --require-ollama
+```
+
+Results are committed to `benchmarks/results/`. A capability is marked `recommended` for a model when its case pass rate ≥ 80%. See [`benchmarks/README.md`](benchmarks/README.md).
 
 ## Capability table at a glance
 

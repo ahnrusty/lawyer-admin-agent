@@ -3,32 +3,37 @@
 ## Layered design
 
 ```
-                 ┌──────────────────────────────┐
-                 │  User (CLI or Streamlit UI)  │
-                 └──────────────┬───────────────┘
-                                │ structured input (pydantic)
+                 ┌──────────────────────────────────────────────────┐
+                 │  User (CLI / Streamlit UI / `lawyer-admin ask`)  │
+                 └──────────────┬───────────────────────────────────┘
+                                │ free text or structured input
                                 ▼
-                 ┌──────────────────────────────┐
-                 │     Capability runner        │
-                 │  (intake / nda / demand /    │
-                 │   doc_summary / deadline /   │
-                 │   time / conflict)           │
-                 └──┬───────────┬────────┬──────┘
-                    │           │        │
-       1. Retrieval │  2. LLM   │ 3. Validation
-                    ▼           ▼        ▼
-        ┌───────────────┐  ┌────────┐  ┌────────────┐
-        │ KnowledgeBase │  │  LLM   │  │ validators │
-        │  (Chroma /    │  │  call  │  │ (deterministic, │
-        │   TF-IDF)     │  │        │  │  per-capability)│
-        └───────┬───────┘  └────────┘  └────────────┘
-                │
-                ▼
-   ┌────────────────────────────────────────────┐
-   │  knowledge/  (statutes/clauses/templates/  │
-   │  limitation_periods.yaml/authorities.json/ │
-   │  conflicts/heuristics.yaml)                │
-   └────────────────────────────────────────────┘
+                 ┌──────────────────────────────────────────────────┐
+                 │  Smart router  (rules-first; LLM fallback < 100t)│
+                 └──────────────┬───────────────────────────────────┘
+                                │ capability + structured input
+                                ▼
+                 ┌──────────────────────────────────────────────────┐
+                 │     Capability runner                            │
+                 │  (intake / nda / demand_letter / doc_summary /   │
+                 │   deadline_calc / time_narrative / conflict_check)│
+                 └─┬────────────┬─────────────┬─────────────┬───────┘
+                   │            │             │             │
+        1. Skills  │ 2. Retrieval│ 3. LLM      │ 4. Validation
+                   ▼            ▼             ▼             ▼
+       ┌──────────────────┐ ┌──────────┐ ┌────────────┐ ┌────────────┐
+       │ rules/ + skills/ │ │ Knowledge│ │ provider-  │ │ deterministic│
+       │ loader → prompt  │ │ Base     │ │ aware      │ │ per-capabil. │
+       │ assembly         │ │ (Chroma /│ │ structured │ │ validators   │
+       │                  │ │ TF-IDF)  │ │ output     │ │ (retry-once) │
+       └────────┬─────────┘ └────┬─────┘ └─────┬──────┘ └──────┬──────┘
+                │                │             │               │
+                ▼                ▼             ▼               ▼
+   ┌────────────────────────────────────────────────────────────────┐
+   │  rules/  + skills/  + src/lawyer_admin/knowledge/              │
+   │  (statutes/clauses/templates/limitation_periods/authorities/  │
+   │   conflicts/heuristics)                                       │
+   └────────────────────────────────────────────────────────────────┘
 ```
 
 Why this shape:
@@ -97,9 +102,17 @@ CI does not need an API key. The fast-path test run (`pytest -q`) finishes in se
 
 ## Files of interest
 
-- `src/lawyer_admin/llm.py` — provider-agnostic LLM client (Anthropic / OpenAI / Ollama).
+- `rules/` — 7 always-on directive Markdown rules (~640 tokens total).
+- `skills/<capability>/SKILL.md` — capability-specific instructions with a one-shot example. Replaces the old `prompts/` directory.
+- `src/lawyer_admin/skills/loader.py` — rules + skills loader and prompt assembler. Composes `RULES + SKILL + RETRIEVED + INPUT_JSON + OUTPUT_SCHEMA`.
+- `src/lawyer_admin/llm/__init__.py` — provider-agnostic LLM client (Anthropic / OpenAI / Ollama).
+- `src/lawyer_admin/llm/structured.py` — provider-aware structured-output kwargs (tool-use / response_format / Ollama format).
+- `src/lawyer_admin/router.py` — smart-routing dispatcher. Rules-first, LLM-fallback under 100 tokens.
+- `src/lawyer_admin/observability/tokens.py` — per-run token instrumentation. Used by the CLI `--show-tokens` flag and the UI footer.
+- `src/lawyer_admin/models/profiles.yaml` — recommended-capability matrix per model. Edited by hand based on `benchmarks/run.py` results.
 - `src/lawyer_admin/retrieval/index.py` — knowledge-base loader + dual backend.
 - `src/lawyer_admin/validation/validators.py` — every per-capability validator.
-- `src/lawyer_admin/capabilities/_common.py` — shared retry-once + grounding harness.
+- `src/lawyer_admin/capabilities/_common.py` — `run_skill()` harness: assemble → structured-output → validate → retry-once.
 - `src/lawyer_admin/capabilities/deadline_calc.py` — the canonical "deterministic-first" capability.
 - `src/lawyer_admin/knowledge/` — every legal artefact the system can cite.
+- `benchmarks/cases.yaml` + `benchmarks/run.py` — local-model benchmark harness.
