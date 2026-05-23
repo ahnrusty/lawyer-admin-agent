@@ -311,9 +311,165 @@ def conflict_check(
 def info() -> None:
     """Show settings and resolved provider."""
     s = load_settings()
+    from .models import get_profile
+
+    profile = get_profile(s.model)
     console.print(
         f"provider={s.provider}\nmodel={s.model}\nollama={s.ollama_base_url}\n"
         f"chroma_dir={s.chroma_persist_dir}\nembedding_model={s.embedding_model_name}"
+    )
+    console.print(
+        f"profile.recommended_capabilities={profile.recommended_capabilities}\n"
+        f"profile.notes={profile.notes}"
+    )
+
+
+@app.command()
+def ask(
+    text: Annotated[str, typer.Argument(help="Free-text request")],
+    local: Annotated[bool, typer.Option("--local")] = False,
+    show_tokens: Annotated[bool, typer.Option("--show-tokens")] = False,
+) -> None:
+    """Smart routing: pick a capability from free-text input and run it.
+
+    Examples:
+        lawyer-admin ask "draft an NDA between Acme Pte Ltd and Beta LLP, mutual, 2 years"
+        lawyer-admin ask "compute the SG limitation date for a contract claim from 2024-03-15"
+    """
+    from .router import route
+
+    decision = route(text, llm=_llm(local) if not _is_rules_only(text) else None)
+    console.print(
+        Panel(
+            f"capability=[bold]{decision.capability}[/]  via=[cyan]{decision.via}[/]  "
+            f"confidence={decision.confidence:.2f}\nmatched={decision.matched_pattern or '-'}",
+            title="Router",
+            border_style="cyan",
+            expand=False,
+        )
+    )
+    cap = decision.capability
+    llm = _llm(local)
+    if cap == "intake":
+        res = cap_intake.run(
+            IntakeInput(free_text=text, jurisdiction=Jurisdiction.SG), llm=llm
+        )
+        _print_result(res, show_markdown=False)
+        console.print(
+            Panel(json.dumps(res.output, indent=2), title="IntakeOutput JSON")
+        )
+    elif cap == "nda":
+        parsed = _parse_nda_freeform(text)
+        res = cap_nda.run(parsed, llm=llm)
+        _print_result(res)
+    elif cap == "demand_letter":
+        console.print(
+            "[yellow]Letter of demand needs structured fields. Use the 'demand-letter' subcommand or the UI.[/]"
+        )
+    elif cap == "deadline_calc":
+        parsed = _parse_deadline_freeform(text)
+        res = cap_deadline.run(parsed, llm=llm)
+        _print_result(res)
+    elif cap == "time_narrative":
+        console.print(
+            "[yellow]Time-narrative needs structured entries. Use the 'time-narrative' subcommand.[/]"
+        )
+        return
+    elif cap == "conflict_check":
+        console.print(
+            "[yellow]Conflict-check needs an existing matters list. Use the 'conflict-check' subcommand.[/]"
+        )
+        return
+    elif cap == "doc_summary":
+        console.print(
+            "[yellow]Doc-summary needs an uploaded document. Use the 'doc-summary' subcommand.[/]"
+        )
+        return
+    if show_tokens:
+        _show_tokens(llm)
+
+
+def _is_rules_only(text: str) -> bool:
+    """If a regex rule fires, we don't need an LLM call to route."""
+    from .router import route_by_rules
+
+    return route_by_rules(text) is not None
+
+
+def _show_tokens(llm: LLMClient) -> None:
+    u = llm.cumulative_usage
+    console.print(
+        f"[dim]tokens (cumulative this CLI run): in={u.input_tokens} out={u.output_tokens} total={u.total}[/]"
+    )
+
+
+_NDA_PARTIES_RE = __import__("re").compile(
+    r"between\s+(?P<a>[A-Z][A-Za-z0-9 .,&'()-]+?)\s+and\s+(?P<b>[A-Z][A-Za-z0-9 .,&'()-]+?)(?:[,.]|$|\s+for\b|\s+regarding\b|\s+mutual\b|\s+one[-\s]way\b|\s+\d)",
+    __import__("re").IGNORECASE,
+)
+_NDA_YEARS_RE = __import__("re").compile(
+    r"(\d+)\s*(?:year|yr)s?", __import__("re").IGNORECASE
+)
+_NDA_TYPE_RE = __import__("re").compile(
+    r"\b(mutual|one[-\s]way|unilateral)\b", __import__("re").IGNORECASE
+)
+_NDA_PURPOSE_RE = __import__("re").compile(
+    r"(?:for|regarding|re:)\s+(?P<purpose>[^.,]+?)(?:\.|,|$)",
+    __import__("re").IGNORECASE,
+)
+
+
+def _parse_nda_freeform(text: str) -> NDAInput:
+    """Best-effort extraction. Falls back to placeholders for missing fields."""
+    parties = _NDA_PARTIES_RE.search(text)
+    a = parties.group("a").strip() if parties else "{{disclosing_party}}"
+    b = parties.group("b").strip() if parties else "{{receiving_party}}"
+    yrs_m = _NDA_YEARS_RE.search(text)
+    duration = int(yrs_m.group(1)) if yrs_m else 3
+    type_m = _NDA_TYPE_RE.search(text)
+    nda_t = (
+        NDAType.ONE_WAY
+        if (type_m and "one" in type_m.group(1).lower())
+        else NDAType.MUTUAL
+    )
+    if type_m and "unilateral" in type_m.group(1).lower():
+        nda_t = NDAType.ONE_WAY
+    purp_m = _NDA_PURPOSE_RE.search(text)
+    purpose = (
+        purp_m.group("purpose").strip()
+        if purp_m
+        else "Discussion of a potential commercial arrangement"
+    )
+    return NDAInput(
+        nda_type=nda_t,
+        disclosing_party=a,
+        receiving_party=b,
+        purpose=purpose,
+        duration_years=duration,
+        jurisdiction=Jurisdiction.SG,
+    )
+
+
+_DEAD_DATE_RE = __import__("re").compile(r"(\d{4}-\d{2}-\d{2})")
+_DEAD_CAUSE_RE = __import__("re").compile(
+    r"\b(contract|tort|personal[-\s]injury|defamation|recovery[-\s]of[-\s]land|judgment[-\s]debt|equitable[-\s]relief)\b",
+    __import__("re").IGNORECASE,
+)
+
+
+def _parse_deadline_freeform(text: str) -> DeadlineInput:
+    cause_m = _DEAD_CAUSE_RE.search(text)
+    cause = (
+        cause_m.group(1).lower().replace(" ", "_").replace("-", "_")
+        if cause_m
+        else "contract"
+    )
+    date_m = _DEAD_DATE_RE.search(text)
+    trigger = date.fromisoformat(date_m.group(1)) if date_m else date.today()
+    return DeadlineInput(
+        cause_of_action=cause,
+        jurisdiction=Jurisdiction.SG,
+        trigger_date=trigger,
     )
 
 
