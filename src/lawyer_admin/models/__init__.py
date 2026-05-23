@@ -1,0 +1,78 @@
+"""Pydantic schemas + model profiles.
+
+`schemas` re-exports every input / output Pydantic model so existing
+imports like `from lawyer_admin.models import IntakeInput` keep working.
+`profiles` exposes the local-vs-cloud profile metadata loaded from
+`profiles.yaml`.
+"""
+
+from .profiles import ModelProfile, get_profile, list_profiles, recommended_capabilities
+from .schemas import (
+    CapabilityResult,
+    ConflictCheckInput,
+    ConflictCheckOutput,
+    ConflictMatch,
+    ContractSection,
+    DeadlineInput,
+    DeadlineOutput,
+    DemandLetterInput,
+    DemandLetterOutput,
+    DocumentSummaryInput,
+    DocumentSummaryOutput,
+    ExistingMatter,
+    GroundingSnippet,
+    IntakeInput,
+    IntakeOutput,
+    Jurisdiction,
+    KeyDate,
+    NarratedEntry,
+    NDAInput,
+    NDAOutput,
+    NDAType,
+    NewMatter,
+    Party,
+    PrejudiceBasis,
+    ReviewMilestone,
+    TimeEntry,
+    TimeNarrativeInput,
+    TimeNarrativeOutput,
+    Urgency,
+    ValidationIssue,
+)
+
+__all__ = [
+    "CapabilityResult",
+    "ConflictCheckInput",
+    "ConflictCheckOutput",
+    "ConflictMatch",
+    "ContractSection",
+    "DeadlineInput",
+    "DeadlineOutput",
+    "DemandLetterInput",
+    "DemandLetterOutput",
+    "DocumentSummaryInput",
+    "DocumentSummaryOutput",
+    "ExistingMatter",
+    "GroundingSnippet",
+    "IntakeInput",
+    "IntakeOutput",
+    "Jurisdiction",
+    "KeyDate",
+    "NarratedEntry",
+    "NDAInput",
+    "NDAOutput",
+    "NDAType",
+    "NewMatter",
+    "Party",
+    "PrejudiceBasis",
+    "ReviewMilestone",
+    "TimeEntry",
+    "TimeNarrativeInput",
+    "TimeNarrativeOutput",
+    "Urgency",
+    "ValidationIssue",
+    "ModelProfile",
+    "get_profile",
+    "list_profiles",
+    "recommended_capabilities",
+]

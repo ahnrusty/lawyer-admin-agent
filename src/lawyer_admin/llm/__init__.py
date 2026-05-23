@@ -19,7 +19,8 @@ from typing import Any
 
 import httpx
 
-from .config import Settings, load_settings
+from ..config import Settings, load_settings
+from .structured import expected_kind, kwargs_for
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,154 @@ class LLMClient:
         )
         resp = self.complete(prompt, system=full_system, max_tokens=max_tokens)
         return _extract_json_object(resp.text)
+
+    def complete_structured(
+        self,
+        prompt: str,
+        model_class: Any,
+        system: str = "",
+        *,
+        max_tokens: int = 2048,
+    ) -> Any:
+        """Provider-aware structured output. Returns a parsed Pydantic instance.
+
+        Uses tool-use (Anthropic), response_format_json_schema (OpenAI), or
+        Ollama's `format` parameter when available. Falls back to prompt-only
+        JSON for unknown providers.
+        """
+        provider = self.settings.provider
+        kind = expected_kind(provider)
+        kw = kwargs_for(provider, model_class, structured_output_kind=kind)
+        if provider == "anthropic" and "tools" in kw:
+            return self._call_anthropic_structured(
+                prompt, system, max_tokens, model_class, kw
+            )
+        if provider == "openai" and "response_format" in kw:
+            return self._call_openai_structured(
+                prompt, system, max_tokens, model_class, kw
+            )
+        if provider == "ollama" and "format" in kw:
+            return self._call_ollama_structured(
+                prompt, system, max_tokens, model_class, kw
+            )
+        # Fallback: prompt-only JSON.
+        schema_hint = json.dumps(model_class.model_json_schema(), indent=2)
+        raw = self.complete_json(
+            prompt, schema_hint, system=system, max_tokens=max_tokens
+        )
+        return model_class.model_validate(raw)
+
+    def _call_anthropic_structured(
+        self,
+        prompt: str,
+        system: str,
+        max_tokens: int,
+        model_class: Any,
+        kw: dict[str, Any],
+    ) -> Any:
+        try:
+            from anthropic import Anthropic  # type: ignore[import-not-found]
+        except ImportError as exc:  # pragma: no cover
+            raise LLMError("anthropic SDK not installed") from exc
+        if not self.settings.anthropic_api_key:
+            raise LLMError("ANTHROPIC_API_KEY is not set")
+        client = Anthropic(api_key=self.settings.anthropic_api_key)
+        msg = client.messages.create(
+            model=self.settings.model,
+            max_tokens=max_tokens,
+            system=system or None,
+            messages=[{"role": "user", "content": prompt}],
+            **kw,
+        )
+        # Extract the tool_use block.
+        for block in msg.content:
+            if getattr(block, "type", None) == "tool_use":
+                self._cumulative_usage = TokenUsage(
+                    input_tokens=self._cumulative_usage.input_tokens
+                    + getattr(msg.usage, "input_tokens", 0),
+                    output_tokens=self._cumulative_usage.output_tokens
+                    + getattr(msg.usage, "output_tokens", 0),
+                )
+                return model_class.model_validate(block.input)
+        raise LLMError("Anthropic structured-output: no tool_use block in response.")
+
+    def _call_openai_structured(
+        self,
+        prompt: str,
+        system: str,
+        max_tokens: int,
+        model_class: Any,
+        kw: dict[str, Any],
+    ) -> Any:
+        try:
+            from openai import OpenAI  # type: ignore[import-not-found]
+        except ImportError as exc:  # pragma: no cover
+            raise LLMError("openai SDK not installed") from exc
+        if not self.settings.openai_api_key:
+            raise LLMError("OPENAI_API_KEY is not set")
+        client = OpenAI(api_key=self.settings.openai_api_key)
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        resp = client.chat.completions.create(
+            model=self.settings.model,
+            messages=messages,
+            max_tokens=max_tokens,
+            **kw,
+        )
+        text = resp.choices[0].message.content or ""
+        usage = TokenUsage(
+            input_tokens=getattr(resp.usage, "prompt_tokens", 0),
+            output_tokens=getattr(resp.usage, "completion_tokens", 0),
+        )
+        self._cumulative_usage = TokenUsage(
+            input_tokens=self._cumulative_usage.input_tokens + usage.input_tokens,
+            output_tokens=self._cumulative_usage.output_tokens + usage.output_tokens,
+        )
+        return model_class.model_validate(json.loads(text))
+
+    def _call_ollama_structured(
+        self,
+        prompt: str,
+        system: str,
+        max_tokens: int,
+        model_class: Any,
+        kw: dict[str, Any],
+    ) -> Any:
+        url = f"{self.settings.ollama_base_url.rstrip('/')}/api/chat"
+        messages = []
+        if system:
+            messages.append({"role": "system", "content": system})
+        messages.append({"role": "user", "content": prompt})
+        payload: dict[str, Any] = {
+            "model": self.settings.model,
+            "messages": messages,
+            "stream": False,
+            "options": {"num_predict": max_tokens},
+            **kw,
+        }
+        try:
+            r = httpx.post(url, json=payload, timeout=300.0)
+            r.raise_for_status()
+        except httpx.HTTPError as exc:
+            raise LLMError(f"Ollama structured request failed: {exc}") from exc
+        data = r.json()
+        text = data.get("message", {}).get("content", "")
+        usage = TokenUsage(
+            input_tokens=data.get("prompt_eval_count", 0),
+            output_tokens=data.get("eval_count", 0),
+        )
+        self._cumulative_usage = TokenUsage(
+            input_tokens=self._cumulative_usage.input_tokens + usage.input_tokens,
+            output_tokens=self._cumulative_usage.output_tokens + usage.output_tokens,
+        )
+        try:
+            return model_class.model_validate(json.loads(text))
+        except json.JSONDecodeError:
+            # Older Ollama versions or quirky models occasionally still wrap output;
+            # fall back to extraction.
+            return model_class.model_validate(_extract_json_object(text))
 
     def _call_anthropic(self, prompt: str, system: str, max_tokens: int) -> LLMResponse:
         try:

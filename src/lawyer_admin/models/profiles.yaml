@@ -1,0 +1,96 @@
+# Model profiles for the lawyer-admin agent.
+# Each entry describes a model's strengths, structured-output capability, and
+# which capabilities are known to work well on it.
+# `recommended_capabilities` is what the UI / CLI surfaces. Run the benchmark
+# (benchmarks/run.py) to validate before changing.
+
+profiles:
+  - name: claude-sonnet-4-5
+    provider: anthropic
+    context_window: 200000
+    supports_structured_output: true
+    structured_output_kind: tool_use
+    recommended_capabilities: [intake, nda, demand_letter, doc_summary, deadline_calc, time_narrative, conflict_check]
+    notes: "Strong on long-form drafting and structured extraction."
+
+  - name: claude-haiku-4-5
+    provider: anthropic
+    context_window: 200000
+    supports_structured_output: true
+    structured_output_kind: tool_use
+    recommended_capabilities: [intake, demand_letter, deadline_calc, time_narrative, conflict_check]
+    notes: "Fast and cheap. Slight quality dip on long NDA drafts; validators catch placeholder leaks."
+
+  - name: gpt-4o-mini
+    provider: openai
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: response_format_json_schema
+    recommended_capabilities: [intake, nda, demand_letter, doc_summary, deadline_calc, time_narrative, conflict_check]
+    notes: "Solid budget option."
+
+  - name: gpt-4o
+    provider: openai
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: response_format_json_schema
+    recommended_capabilities: [intake, nda, demand_letter, doc_summary, deadline_calc, time_narrative, conflict_check]
+    notes: "Strong all-rounder."
+
+  - name: "gemma3:12b"
+    provider: ollama
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, nda, demand_letter, doc_summary, time_narrative, conflict_check]
+    notes: "Good general drafting. Slight clause variation; validators catch it. Run the benchmark to confirm on your machine."
+
+  - name: "qwen3:8b"
+    provider: ollama
+    context_window: 32000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, time_narrative, conflict_check]
+    notes: "Strongest at structured extraction. Weaker on long-form drafting; stick to extractive capabilities."
+
+  - name: "llama3.3:8b"
+    provider: ollama
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, doc_summary, time_narrative]
+    notes: "Solid general-purpose fallback."
+
+  - name: "qwen3:4b"
+    provider: ollama
+    context_window: 32000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, time_narrative]
+    notes: "Tiny model. Use only when latency or memory is critical. Validators carry the load."
+
+  - name: "gemma4:e4b"
+    provider: ollama
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, time_narrative, conflict_check]
+    notes: "Compact Gemma 4 variant. Comparable to qwen3:4b in size; better at structured extraction."
+
+  - name: "gemma4:26b"
+    provider: ollama
+    context_window: 128000
+    supports_structured_output: true
+    structured_output_kind: ollama_format
+    recommended_capabilities: [intake, nda, demand_letter, doc_summary, time_narrative, conflict_check]
+    notes: "Strongest local option. Comparable to mid-tier cloud models."
+
+# Default fallback when the configured model is not in this list.
+default_profile:
+  name: unknown
+  provider: ollama
+  context_window: 8192
+  supports_structured_output: false
+  structured_output_kind: prompt_only
+  recommended_capabilities: [intake, time_narrative]
+  notes: "No profile entry. Treat as small unknown model. Safer to stick to extractive capabilities."
